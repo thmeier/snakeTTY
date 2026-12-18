@@ -13,6 +13,7 @@
 #include <sys/ioctl.h>
 #include <termios.h>
 
+/* printf("\033[38;2;{r};{g};{b}m", flush=True) */
 #define mvaddch(row, col, ch) printf("\033[%d;%dH%c", (row), (col), (ch));
 #define mvaddstr(row, col, str) printf("\033[%d;%dH%s", (row), (col), (str));
 
@@ -90,45 +91,56 @@ int cleanup(int ttyfd, struct termios *old) {
 
 int main(void) {
 
+  //
+  // terminal setup
+  //
+
+  // open file descriptor to terminal
   int ttyfd = open("/dev/tty", O_RDWR);
   if (ttyfd < 0) {
     printf("Cannot open /dev/tty: errno = %d, %s\r\n", errno, strerror(errno));
     exit(EXIT_FAILURE);
   }
 
+  // perform curses-like setup of terminal (instead of stdscr)
   struct termios old;
   if (setup(ttyfd, &old)) {
     printf("Setup failed!\n");
     exit(EXIT_FAILURE);
   }
 
+  // get width and height of terminal
   int rows, cols;
   get_terminal_size(&rows, &cols);
-  printf("terminal has size (%2d, %2d)\n", rows, cols);
+  /* printf("terminal has size (%2d, %2d)\n", rows, cols); */
 
+  // get current row and column of cursor
   int curs_row, curs_col;
   if (get_cursor_pos(ttyfd, &curs_row, &curs_col)) {
     printf("Could not get cursor position");
     exit(EXIT_FAILURE);
   }
 
-  // snake
-  /* printf("cpos (%2d,%2d)\n", curs_col, curs_row); */
-  /* printf("\033[38;2;{r};{g};{b}m\033[{x};{y}H{c}", flush=True) */
-  /* printf("\033[%d;%dH", cpos.x, cpos.y); */
+  //
+  // snake setup
+  //
 
-  curs_col += 16; // account for length of PS1
-
-  printf("Use HJKL to move the snake!\n");
-  /* mvaddstr(curs_row - 1, 0, "--> Use HJKL to move the snake! <--\r"); */
-
-  bool running = true;
-
-  char input_buf;
-
-  int dir_row, dir_col = 0;
-  char *BLOCK = "()"; // "[]";
-  char *EMPTY = "  ";
+  char *BLOCK;
+  char *EMPTY;
+  size_t horizontal_correction = 2;
+  switch (horizontal_correction) {
+  case 2:
+    BLOCK = "[]"; // "()";
+    EMPTY = "  ";
+    break;
+  case 1:
+    BLOCK = "\u2588";
+    EMPTY = " ";
+    break;
+  default:
+    exit(EXIT_FAILURE);
+    break;
+  }
 
   typedef struct position {
     int row, col;
@@ -144,30 +156,44 @@ int main(void) {
       (pos_t *)malloc(snake_segments_capacity * sizeof(pos_t));
 
   // ring buffer pointer
-  pos_t *snake_head = snake_segments;
-  pos_t *snake_tail = snake_segments;
-  size_t snake_head_tail_diff = 0;
+  size_t snake_head = 0;
+  size_t snake_tail = 0;
 
-  // length of player snake
+  // store initial position and length of snake
+  snake_segments[snake_head++] = (pos_t){.row = curs_row, .col = curs_col};
   size_t snake_len = 1;
 
+  // draw initial snake segment and help text
+  const char *help_text = "Use HJKL to move the snake --> ";
+  curs_col += strlen(help_text);
+  printf("%s%s\n", help_text, BLOCK);
+  fflush(stdout);
+
   //
-  // game loop
+  // snake game loop
   //
 
+  bool first_key_pressed = false;
+  bool running = true;
+  char input_buf;
+  int dir_row, dir_col = 0;
+
   while (running) {
+
+    bool grow_snake = false;
 
     //
     // input handling
     //
 
     if (read(ttyfd, &input_buf, 1) == 1) {
+      first_key_pressed = true;
       switch (input_buf) {
       case 'q':
         running = false;
         break;
       case 'h':
-        dir_col = -2;
+        dir_col = -1 * horizontal_correction;
         dir_row = 0;
         /* BLOCK = BLOCK_HALF; */
         break;
@@ -182,29 +208,38 @@ int main(void) {
         /* BLOCK = BLOCK_FULL; */
         break;
       case 'l':
-        dir_col = 2;
+        dir_col = 1 * horizontal_correction;
         dir_row = 0;
         /* BLOCK = BLOCK_HALF; */
         break;
       case ' ':
-        snake_len++;
+        grow_snake = true;
+        /* snake_len++; */
+        /* snake_head++; */
         break;
+
       case 'r':
+        /* if (ring_buf_increase_cap(snake_segments, snake_segments_capacity *
+         * sizeof(pos_t))) { */
+        /* } */
+        /* size_t num_pixels = rows * cols; */
+        /* if (snake_segments_capacity < num_pixels) */
+        /*   snake_segments_capacity += snake_segments_capacity; */
+        /* // cap at number of pixels */
+        /* snake_segments_capacity = snake_segments_capacity > num_pixels */
+        /*                               ? num_pixels */
+        /*                               : snake_segments_capacity; */
+
+        /* snake_segments = (pos_t *)realloc( */
+        /*     snake_segments, snake_segments_capacity * sizeof(pos_t)); */
         /* snake_segments_capacity *= 2; */
-        snake_segments_capacity = 64;
-        // cap at number of pixels
-        size_t num_pixels = rows * cols;
-        snake_segments_capacity = snake_segments_capacity > num_pixels
-                                      ? num_pixels
-                                      : snake_segments_capacity;
+        /* pos_t *test = (pos_t *)malloc(snake_segments_capacity *
+         * sizeof(pos_t)); */
 
-        snake_segments = (pos_t *)realloc(
-            snake_segments, snake_segments_capacity * sizeof(pos_t));
-
-        if (!snake_segments) {
-          printf("Reallocation of ringbuffer failed!\n");
-          exit(EXIT_FAILURE);
-        }
+        /* if (!test) { */
+        /*   printf("Reallocation of ringbuffer failed!\n"); */
+        /*   exit(EXIT_FAILURE); */
+        /* } */
         break;
       default:
         break;
@@ -215,40 +250,53 @@ int main(void) {
     // game computation
     //
 
-    // next steps
-    curs_row = curs_row + dir_row;
-    curs_col = curs_col + dir_col;
-
+    // next step
+    curs_row += +dir_row;
+    curs_col += +dir_col;
     // manage boundary (loop around)
     curs_row = curs_row < 0 ? rows : (curs_row > rows ? 0 : curs_row);
     curs_col = curs_col < 0 ? cols : (curs_col > cols ? 0 : curs_col);
 
-    // store next step
+    // bookkeeping check for new position
+    snake_len += grow_snake;
     if (snake_len > snake_segments_capacity) {
       printf("Implement realloc of ring buffer!");
       exit(EXIT_FAILURE);
     }
 
-    *snake_head++ = (pos_t){.row = curs_row, .col = curs_col};
-    snake_head_tail_diff++;
+    //
+    // handling: snake head
+    //
 
-    if (snake_len < snake_head_tail_diff) {
-      // undraw last snake segment
-      mvaddstr(snake_tail->row, snake_tail->col, EMPTY);
-      fflush(stdout);
-      snake_tail++;
-      snake_head_tail_diff--;
+    // store next step and advance tail
+    snake_segments[snake_head++] = (pos_t){.row = curs_row, .col = curs_col};
+    // loop head around in ring buffer
+    snake_head %= snake_segments_capacity;
+    // draw new head segment
+    mvaddstr(curs_row, curs_col, BLOCK);
+
+    //
+    // handling: snake tail
+    //
+
+    // potentially undraw old tail segment
+    if (!grow_snake) {
+      // undraw last tail segment only if game started / user has pressed a key
+      if (first_key_pressed) {
+        int tail_row = snake_segments[snake_tail].row;
+        int tail_col = snake_segments[snake_tail].col;
+        mvaddstr(tail_row, tail_col, EMPTY);
+      }
+      // advance tail (while looping around)
+      snake_tail = (snake_tail + 1) % snake_segments_capacity;
     }
 
-    //
-    // draw snake
-    //
-
-    mvaddstr(curs_row, curs_col, BLOCK);
+    // flush and wait
     fflush(stdout);
     usleep(100);
   }
 
+  // restore cursor etc.
   if (cleanup(ttyfd, &old)) {
     printf("Error on cleanup\n");
     exit(EXIT_FAILURE);
