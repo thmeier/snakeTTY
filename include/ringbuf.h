@@ -19,10 +19,12 @@ typedef struct ringbuffer {
 ringbuf_t *ringbuf_new(size_t elem_sz, size_t init_cap);
 
 // read values
+void *ringbuf_get(ringbuf_t *buf, size_t i);
 void *ringbuf_get_head(ringbuf_t *buf);
 void *ringbuf_get_tail(ringbuf_t *buf);
 
 // set values
+void ringbuf_set(ringbuf_t *buf, size_t i, void *elem);
 void ringbuf_set_head(ringbuf_t *buf, void *elem);
 void ringbuf_set_tail(ringbuf_t *buf, void *elem);
 

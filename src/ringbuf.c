@@ -35,9 +35,9 @@ ringbuf_t *ringbuf_new(size_t elem_sz, size_t cap_init) {
 /*
  * Return pointer to element pointed at by head or tail.
  */
-static void *ringbuf_get(ringbuf_t *buf, size_t buf_head_or_tail) {
-  // &buf->data[buf_head_or_tail];
-  return &buf->data + buf_head_or_tail * buf->elem_sz;
+void *ringbuf_get(ringbuf_t *buf, size_t i) {
+  // &buf->data[i];
+  return buf->data + i * buf->elem_sz;
 }
 
 /*
@@ -58,13 +58,13 @@ void *ringbuf_get_tail(ringbuf_t *buf) { return ringbuf_get(buf, buf->tail); }
  * Set element pointed at by head or tail.
  * NOTE: elem musn't alias buf->data
  */
-void ringbuf_set(ringbuf_t *buf, size_t buf_head_or_tail, void *elem) {
+void ringbuf_set(ringbuf_t *buf, size_t i, void *elem) {
   // TODO: should add a check to see if elem is aliasing.
   // if addr(elem) between addr(buf->data[0]) and addr(buf->data[buf->cap])
   // then use memmove else memcpy
 
-  // &buf->data[buf_head_or_tail]
-  void *dest = buf->data + buf_head_or_tail * buf->elem_sz;
+  // &buf->data[i]
+  void *dest = buf->data + i * buf->elem_sz;
   memcpy(dest, elem, buf->elem_sz);
 }
 
@@ -91,7 +91,7 @@ void ringbuf_set_tail(ringbuf_t *buf, void *elem) {
  */
 static void ringbuf_inc(ringbuf_t *buf, size_t *buf_head_or_tail) {
   // advance head to next element slot
-  *buf_head_or_tail += buf->elem_sz;
+  *buf_head_or_tail += 1;
   // loop around if neeeded
   *buf_head_or_tail %= buf->cap;
 }
@@ -121,7 +121,7 @@ void ringbuf_inc_tail(ringbuf_t *buf) {
  */
 static void ringbuf_dec(ringbuf_t *buf, size_t *buf_head_or_tail) {
   // advance head to next element slot
-  *buf_head_or_tail -= buf->elem_sz;
+  *buf_head_or_tail -= 1;
   // loop around if neeeded
   *buf_head_or_tail %= buf->cap;
 }
@@ -169,6 +169,7 @@ int ringbuf_resize(ringbuf_t *buf, size_t cap_new) {
     printf("Reallocation of ringbuffer failed!\n");
     return -1;
   }
+  buf->cap = cap_new;
 
   // depending on the state of the ringbuffer, we need to move some data around
   // the state is defined by the head and tail pointers
@@ -176,13 +177,17 @@ int ringbuf_resize(ringbuf_t *buf, size_t cap_new) {
   // case: tail < head  === addr(buf->data[tail]) < addr(buf->data[head])
   // in this case, nothing needs to be done, as realloc guarantees that the data
   // up to the minimum of cap_old and cap_new is copied
+  if (buf->tail < buf->head) {
+    return 0;
+  }
 
   // case: tail = head  === addr(buf->data[tail]) = addr(buf->data[head])
   // this should never be the case except at initialization, where
   // ringbuf_resize() should never be called
-  assert(buf->tail != buf->head &&
-         "ringbuf head and tail are equal, ringbuf_resize should never have "
-         "been called!\n");
+  if (buf->tail == buf->head) {
+    printf("ringbuf_resize: this should not have been the case!\n");
+    return -1;
+  }
 
   // case: tail > head  === addr(buf->data[tail]) > addr(buf->data[head])
   // in this case, head has wrapped around the the buffer and these elements now
@@ -203,14 +208,17 @@ int ringbuf_resize(ringbuf_t *buf, size_t cap_new) {
   // lastly, we update the head to its actual new position
   // head_new = head_old + cap_old
   buf->head = head_old + cap_old;
+  printf("head_old + cap_old = %zu + %zu = %zu\n", head_old, cap_old,
+         buf->head);
 
   return 0;
 }
 
 static inline void ringbuf_resize_if_needed(ringbuf_t *buf) {
-  if (buf->len < buf->cap) {
+  if (buf->len < buf->cap - 1) {
     return;
   }
+  printf("Resize in progress...\n");
   // https://stackoverflow.com/questions/1100311/what-is-the-ideal-growth-rate-for-a-dynamically-allocated-array
   size_t cap_new = buf->cap * 1.5;
   int err = ringbuf_resize(buf, cap_new);
