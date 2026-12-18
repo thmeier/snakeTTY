@@ -208,8 +208,6 @@ int ringbuf_resize(ringbuf_t *buf, size_t cap_new) {
   // lastly, we update the head to its actual new position
   // head_new = head_old + cap_old
   buf->head = head_old + cap_old;
-  printf("head_old + cap_old = %zu + %zu = %zu\n", head_old, cap_old,
-         buf->head);
 
   return 0;
 }
