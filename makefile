@@ -1,9 +1,11 @@
 CC = cc
 CFLAGS = -Wall -Wextra
-TARGET = snaketty
-SOURCES = snaketty.c
+TARGET = bin/snaketty
 
-$(TARGET): $(SOURCES)
+SOURCES = src/snaketty.c src/ringbuf.c
+HEADERS = include/ringbuf.h
+
+$(TARGET): $(SOURCES) $(HEADERS)
 	$(CC) $(CFLAGS) -o $@ $^
 
 run: $(TARGET)

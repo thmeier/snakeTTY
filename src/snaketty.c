@@ -1,17 +1,16 @@
+#include "ringbuf.h"
+#include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-
-#include <errno.h>
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <unistd.h>
-
-#include <sys/ioctl.h>
 #include <termios.h>
+#include <unistd.h>
 
 /* printf("\033[38;2;{r};{g};{b}m", flush=True) */
 #define mvaddch(row, col, ch) printf("\033[%d;%dH%c", (row), (col), (ch));
@@ -125,8 +124,7 @@ int main(void) {
   // snake setup
   //
 
-  char *BLOCK;
-  char *EMPTY;
+  char *BLOCK, *EMPTY;
   size_t horizontal_correction = 2;
   switch (horizontal_correction) {
   case 2:
@@ -151,17 +149,22 @@ int main(void) {
   //
 
   // capacity of buffer
-  size_t snake_segments_capacity = 8;
-  pos_t *snake_segments =
-      (pos_t *)malloc(snake_segments_capacity * sizeof(pos_t));
+  size_t snake_segments_capacity = 4;
+  /* pos_t *snake_segments = */
+  /*     (pos_t *)malloc(snake_segments_capacity * sizeof(pos_t)); */
+  ringbuf_t *snake_segments =
+      ringbuf_new(sizeof(pos_t), snake_segments_capacity);
 
   // ring buffer pointer
-  size_t snake_head = 0;
-  size_t snake_tail = 0;
+  /* size_t snake_head = 0; */
+  /* size_t snake_tail = 0; */
 
   // store initial position and length of snake
-  snake_segments[snake_head++] = (pos_t){.row = curs_row, .col = curs_col};
-  size_t snake_len = 1;
+  /* snake_segments[snake_head++] = */
+  /*   (pos_t){.row = curs_row, .col = curs_col}; */
+  /* size_t snake_len = 1; */
+  ringbuf_insert_head(snake_segments,
+                      &(pos_t){.row = curs_row, .col = curs_col});
 
   // draw initial snake segment and help text
   const char *help_text = "Use HJKL to move the snake --> ";
@@ -218,29 +221,22 @@ int main(void) {
         /* snake_head++; */
         break;
 
-      case 'r':
-        /* if (ring_buf_increase_cap(snake_segments, snake_segments_capacity *
-         * sizeof(pos_t))) { */
-        /* } */
-        /* size_t num_pixels = rows * cols; */
-        /* if (snake_segments_capacity < num_pixels) */
-        /*   snake_segments_capacity += snake_segments_capacity; */
-        /* // cap at number of pixels */
-        /* snake_segments_capacity = snake_segments_capacity > num_pixels */
-        /*                               ? num_pixels */
-        /*                               : snake_segments_capacity; */
+      case 'r': {
 
+        size_t num_pixels = rows * cols;
+        snake_segments_capacity *= 2;
+        snake_segments_capacity = snake_segments_capacity > num_pixels
+                                      ? num_pixels
+                                      : snake_segments_capacity;
         /* snake_segments = (pos_t *)realloc( */
         /*     snake_segments, snake_segments_capacity * sizeof(pos_t)); */
-        /* snake_segments_capacity *= 2; */
-        /* pos_t *test = (pos_t *)malloc(snake_segments_capacity *
-         * sizeof(pos_t)); */
-
-        /* if (!test) { */
-        /*   printf("Reallocation of ringbuffer failed!\n"); */
-        /*   exit(EXIT_FAILURE); */
-        /* } */
+        int err = ringbuf_resize(snake_segments, snake_segments_capacity);
+        if (err) {
+          printf("Reallocation of ringbuffer failed!\n");
+          exit(EXIT_FAILURE);
+        }
         break;
+      }
       default:
         break;
       }
@@ -258,20 +254,24 @@ int main(void) {
     curs_col = curs_col < 0 ? cols : (curs_col > cols ? 0 : curs_col);
 
     // bookkeeping check for new position
-    snake_len += grow_snake;
-    if (snake_len > snake_segments_capacity) {
-      printf("Implement realloc of ring buffer!");
-      exit(EXIT_FAILURE);
-    }
+    /* snake_len += grow_snake; */
+    /* if (snake_len >= snake_segments_capacity) { */
+    /*   printf("Implement realloc of ring buffer!"); */
+    /*   exit(EXIT_FAILURE); */
+    /* } */
 
     //
     // handling: snake head
     //
 
     // store next step and advance tail
-    snake_segments[snake_head++] = (pos_t){.row = curs_row, .col = curs_col};
-    // loop head around in ring buffer
-    snake_head %= snake_segments_capacity;
+    /* snake_segments[snake_head++] = */
+    /* (pos_t){.row = curs_row, .col = curs_col}; */
+    /* // loop head around in ring buffer */
+    /* snake_head %= snake_segments_capacity; */
+    ringbuf_insert_head(snake_segments,
+                        &(pos_t){.row = curs_row, .col = curs_col});
+
     // draw new head segment
     mvaddstr(curs_row, curs_col, BLOCK);
 
@@ -283,12 +283,16 @@ int main(void) {
     if (!grow_snake) {
       // undraw last tail segment only if game started / user has pressed a key
       if (first_key_pressed) {
-        int tail_row = snake_segments[snake_tail].row;
-        int tail_col = snake_segments[snake_tail].col;
-        mvaddstr(tail_row, tail_col, EMPTY);
+        /* int tail_row = snake_segments[snake_tail].row; */
+        /* int tail_col = snake_segments[snake_tail].col; */
+        pos_t *tail_pos = (pos_t *)ringbuf_get_tail(snake_segments);
+        (void)EMPTY;
+        printf("tail (row, col) = (%d, %d)\n", tail_pos->row, tail_pos->col);
+        mvaddstr(tail_pos->row, tail_pos->col, "@");
       }
       // advance tail (while looping around)
-      snake_tail = (snake_tail + 1) % snake_segments_capacity;
+      /* snake_tail = (snake_tail + 1) % snake_segments_capacity; */
+      ringbuf_inc_tail(snake_segments);
     }
 
     // flush and wait
