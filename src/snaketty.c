@@ -264,6 +264,9 @@ int main(void) {
     usleep(100);
   }
 
+  // free stuff
+  ringbuf_free(snake_segments);
+
   // restore cursor etc.
   if (cleanup(ttyfd, &old)) {
     printf("Error on cleanup\n");

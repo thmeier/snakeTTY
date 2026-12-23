@@ -17,6 +17,7 @@ typedef struct ringbuffer {
 
 // init
 ringbuf_t *ringbuf_new(size_t elem_sz, size_t init_cap);
+void ringbuf_free(ringbuf_t *buf);
 
 // read values
 void *ringbuf_get(ringbuf_t *buf, size_t i);
@@ -45,7 +46,13 @@ void *ringbuf_pop_head(ringbuf_t *buf);
 // get and increment tail
 void *ringbuf_pop_tail(ringbuf_t *buf);
 
+// normalize underlying buffer
+void ringbuf_normalize(ringbuf_t *buf);
 // resize underlying buffer
 int ringbuf_resize(ringbuf_t *buf, size_t cap_new);
+
+// print
+void ringbuf_print(ringbuf_t *buf, void (*fmtfunc)(void *));
+void ringbuf_print_state(ringbuf_t *buf, void (*fmtfunc)(void *));
 
 #endif

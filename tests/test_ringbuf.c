@@ -1,6 +1,12 @@
 #include "ringbuf.h"
+#include <fcntl.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <termios.h>
+#include <unistd.h>
+
+void fmtfunc(void *elem) { printf("%2d ", *(int *)elem); }
 
 void print_ringbuf(ringbuf_t *buf) {
   printf("[head: %zu | tail: %zu | len: %zu | cap: %zu @ elem_sz: %zu]\n",
@@ -15,7 +21,8 @@ void print_ringbuf(ringbuf_t *buf) {
   printf("\033[D]\n");
 }
 
-int main(void) {
+void ringbuf_test1(void) {
+  printf("- RINGBUF TEST 1 --------------------\n");
   printf("- ringbuf_new -----------------------\n");
 
   size_t cap = 8;
@@ -61,4 +68,81 @@ int main(void) {
 
   printf("\n");
   printf("- done ------------------------------\n");
+}
+
+void ringbuf_test2(void) {
+  printf("- RINGBUF TEST 2 --------------------\n");
+
+  int ttyfd = open("/dev/tty", O_RDWR);
+  struct termios old;
+  tcgetattr(ttyfd, &old);
+  struct termios new = old;
+  // enable cbreak and noecho mode
+  new.c_lflag &= ~(ECHO | ICANON); // character-at-a-time input
+  new.c_lflag |= ISIG;             // keep Ctrl-C and related signals
+  new.c_lflag |= IXON;             // keep Ctrl-S / Ctrl-Q flow control
+  new.c_cc[VMIN] = 0;
+  new.c_cc[VTIME] = 1; // 100 ms read timeout
+  // set new terminal state
+  tcsetattr(ttyfd, TCSANOW, &new);
+
+  // actual test
+
+  size_t cap_init = 4;
+  ringbuf_t *buf = ringbuf_new(sizeof(int), cap_init);
+
+  bool running = true;
+  char input_buf;
+  while (running) {
+    if (read(ttyfd, &input_buf, 1) == 1) {
+      switch (input_buf) {
+        // TODO: add case to advance tail and head, bring in different states
+        // and trigger resize, by insert_head alone, doesnt break!
+      case 'q':
+        running = false;
+        break;
+      case 'i': {
+        int value = 7;
+        ringbuf_insert_head(buf, &value);
+        break;
+      }
+      case 'I': {
+        int value = -7;
+        ringbuf_insert_tail(buf, &value);
+        break;
+      }
+      case 't': {
+        ringbuf_inc_tail(buf);
+        break;
+      }
+      case 'T': {
+        ringbuf_dec_tail(buf);
+        break;
+      }
+      case 'h': {
+        ringbuf_inc_head(buf);
+        break;
+      }
+      case 'H': {
+        ringbuf_dec_head(buf);
+        break;
+      }
+      case 'n': {
+        ringbuf_normalize(buf);
+        break;
+      }
+
+      default:
+        break;
+      }
+
+      print_ringbuf(buf);
+      ringbuf_print(buf, fmtfunc);
+    }
+  }
+}
+
+int main(void) {
+  /* ringbuf_test1(); */
+  ringbuf_test2();
 }
