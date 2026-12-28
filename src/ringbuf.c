@@ -92,6 +92,22 @@ void ringbuf_set_tail(ringbuf_t *buf, void *elem) {
 //
 
 /*
+ * Decrement length with respect to the ringbuffer's capacity.
+ */
+static void ringbuf_dec_len(ringbuf_t *buf) {
+  buf->len -= 1;
+  buf->len %= buf->cap;
+}
+
+/*
+ * Increment length with respect to the ringbuffer's capacity.
+ */
+static void ringbuf_inc_len(ringbuf_t *buf) {
+  buf->len += 1;
+  buf->len %= buf->cap;
+}
+
+/*
  * Increment / advance either the head or tail pointer of the ringbuffer.
  */
 static void ringbuf_inc(ringbuf_t *buf, size_t *buf_head_or_tail) {
@@ -106,7 +122,7 @@ static void ringbuf_inc(ringbuf_t *buf, size_t *buf_head_or_tail) {
  */
 void ringbuf_inc_head(ringbuf_t *buf) {
   ringbuf_inc(buf, &buf->head);
-  buf->len++;
+  ringbuf_inc_len(buf);
 }
 
 /*
@@ -114,7 +130,7 @@ void ringbuf_inc_head(ringbuf_t *buf) {
  */
 void ringbuf_inc_tail(ringbuf_t *buf) {
   ringbuf_inc(buf, &buf->tail);
-  buf->len -= buf->len > 0;
+  ringbuf_dec_len(buf);
 }
 
 //
@@ -136,7 +152,7 @@ static void ringbuf_dec(ringbuf_t *buf, size_t *buf_head_or_tail) {
  */
 void ringbuf_dec_head(ringbuf_t *buf) {
   ringbuf_dec(buf, &buf->head);
-  buf->len -= buf->len > 0;
+  ringbuf_dec_len(buf);
 }
 
 /*
@@ -144,7 +160,7 @@ void ringbuf_dec_head(ringbuf_t *buf) {
  */
 void ringbuf_dec_tail(ringbuf_t *buf) {
   ringbuf_dec(buf, &buf->tail);
-  buf->len++;
+  ringbuf_inc_len(buf);
 }
 
 //
