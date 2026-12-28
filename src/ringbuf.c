@@ -214,62 +214,57 @@ void ringbuf_normalize(ringbuf_t *buf) {
   }
 
   // adjust pointers
+  assert(buf->len == (n_elem_tail_region + n_elem_head_region) &&
+         "buf->len is unexpected!\n");
   buf->tail = 0;
-  buf->head = buf->len; // buf->len = n_elem_tail + n_elem_head + 1
+  buf->head = buf->len; // buf->len = n_elem_tail_region + n_elem_head_region
 }
 
 /*
  * Resize ringbuffer to new capacity.
- * Returns zero if successful, else non-zero.
  */
-int ringbuf_resize(ringbuf_t *buf, size_t cap_new) {
+void ringbuf_resize(ringbuf_t *buf, size_t cap_new) {
   size_t cap_old = buf->cap;
   if (cap_new == cap_old) {
     // nothing to do
-    return 0;
+    return;
   }
 
   if (cap_new < cap_old) {
     printf("Shrinking buffer not yet implemented!\n");
     // TODO: implement ringbuf_shrink()
-    return -1;
+    exit(EXIT_FAILURE);
   }
 
   // implementation of ringbuf_grow()
-  void *data_new = realloc(buf->data, cap_new * buf->elem_sz);
-  if (!data_new) {
-    printf("Reallocation of ringbuffer failed!\n");
-    return -1;
-  }
-  buf->cap = cap_new;
-  buf->data = data_new;
 
   // depending on the state of the ringbuffer, we need to move some data around
-  // the state is defined by the head and tail pointers
+  // before we can resize it properly.
 
   // case: tail < head  === addr(buf->data[tail]) < addr(buf->data[head])
   // in this case, nothing needs to be done, as realloc guarantees that the data
-  // up to the minimum of cap_old and cap_new is copied
-  if (buf->tail < buf->head) {
-    return 0;
-  }
-
+  // up to the minimum of cap_old and cap_new is copied.
+  //
   // case: tail = head  === addr(buf->data[tail]) = addr(buf->data[head])
-  // this should never be the case except at initialization, where
-  // ringbuf_resize() should never be called
-  if (buf->tail == buf->head) {
-    printf("ringbuf_resize: this should not have been the case!\n");
-    return -1;
-  }
+  // the same holds as above.
 
   // case: tail > head  === addr(buf->data[tail]) > addr(buf->data[head])
   // in this case, head has wrapped around the the buffer and these elements now
   // need to be moved to where they actually belong to. This is most naively
   // done by normalizing the ring buffer such that the tail starts at index 0
   // and head is at the end of the contiguous region.
-  ringbuf_normalize(buf);
+  if (buf->tail > buf->head) {
+    ringbuf_normalize(buf);
+  }
 
-  return 0;
+  // now we can safely resize
+  void *data_new = realloc(buf->data, cap_new * buf->elem_sz);
+  if (!data_new) {
+    printf("Reallocation of ringbuffer failed!\n");
+    exit(EXIT_FAILURE);
+  }
+  buf->cap = cap_new;
+  buf->data = data_new;
 }
 
 static inline void ringbuf_resize_if_needed(ringbuf_t *buf) {
@@ -278,11 +273,7 @@ static inline void ringbuf_resize_if_needed(ringbuf_t *buf) {
   }
   // https://stackoverflow.com/questions/1100311/what-is-the-ideal-growth-rate-for-a-dynamically-allocated-array
   size_t cap_new = buf->cap * 1.5;
-  int err = ringbuf_resize(buf, cap_new);
-  if (err) {
-    printf("Could not resize buffer on ringbuf_insert_head()\n");
-    exit(EXIT_FAILURE);
-  }
+  ringbuf_resize(buf, cap_new);
 }
 
 //

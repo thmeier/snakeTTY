@@ -49,7 +49,7 @@ void *ringbuf_pop_tail(ringbuf_t *buf);
 // normalize underlying buffer
 void ringbuf_normalize(ringbuf_t *buf);
 // resize underlying buffer
-int ringbuf_resize(ringbuf_t *buf, size_t cap_new);
+void ringbuf_resize(ringbuf_t *buf, size_t cap_new);
 
 // print
 void ringbuf_print(ringbuf_t *buf, void (*fmtfunc)(void *));
